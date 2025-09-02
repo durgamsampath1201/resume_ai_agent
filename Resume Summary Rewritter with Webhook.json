@@ -1,0 +1,742 @@
+{
+  "name": "Resume Summary Rewritter with Webhook",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "7977f11f-6120-40e3-8e5a-dffb1f079682",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        -2192,
+        176
+      ],
+      "id": "5c4a9c20-8ea0-44a5-bd67-b52432430533",
+      "name": "Webhook1",
+      "webhookId": "7977f11f-6120-40e3-8e5a-dffb1f079682"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1MAwSyMR48sTN6dihzk9WPs97pVKmshV6HIz69hDGSes/edit?usp=drive_link",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceAll",
+              "text": "<<SUMMARY>>",
+              "replaceText": "={{ $('Process Analysis Results for ATS Score2').item.json.original_summary }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        272
+      ],
+      "id": "c854dd39-6ea5-44a3-87a4-fe1319b024ca",
+      "name": "Update Document with Original Summary1",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "FXSxECM7yo3G7AiS",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Get the incoming webhook payload\nconst body = $input.first().json.body.message;\n\n// Validate input\nif (!body || typeof body !== 'string') {\n  throw new Error('Invalid or missing job description in webhook payload. Expected a plain text job description.');\n}\n\n// Clean and store the message\nconst message = body.trim();\n\n// Default values\nlet jobDescription = message;\nlet companyName = 'Unknown Company';\nlet jobRole = 'Unknown Role';\nlet platform = 'Unknown';\n\n// Use robust regex (case-insensitive, allow spaces, capture till line end)\nconst companyMatch = message.match(/(?:Company|Organisation|Company Name)\\s*[:\\-]\\s*(.+)/i);\nconst roleMatch = message.match(/(?:Role|Position|Job Title)\\s*[:\\-]\\s*(.+)/i);\nconst platformMatch = message.match(/(?:Platform|Source)\\s*[:\\-]\\s*(.+)/i);\n\n// Assign values if matched (and not empty)\nif (companyMatch && companyMatch[1].trim()) companyName = companyMatch[1].trim();\nif (roleMatch && roleMatch[1].trim()) jobRole = roleMatch[1].trim();\nif (platformMatch && platformMatch[1].trim()) platform = platformMatch[1].trim();\n\n// Return structured data\nreturn [\n  {\n    json: {\n      job_description: jobDescription,\n      company_name: companyName,\n      job_role: jobRole,\n      platform: platform,\n      timestamp: new Date().toISOString()\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1968,
+        176
+      ],
+      "id": "86f4a64f-17f3-47e9-9a1f-0826de1596d0",
+      "name": "Process Webhook Data1"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1MAwSyMR48sTN6dihzk9WPs97pVKmshV6HIz69hDGSes/edit?usp=drive_link",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceAll",
+              "text": "={{ $('Process Analysis Results for ATS Score2').item.json['Rewritten Summary'] }}",
+              "replaceText": "<<SUMMARY>>"
+            },
+            {
+              "action": "replaceAll",
+              "text": "={{ $('Process Analysis Results for ATS Score2').item.json['Original Summary'] }}",
+              "replaceText": "<<SUMMARY>>"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        1200,
+        176
+      ],
+      "id": "bdf7484f-b26d-4764-b64a-d9791b0c0be2",
+      "name": "Cleanup Document1",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "FXSxECM7yo3G7AiS",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        -1520,
+        176
+      ],
+      "id": "de3a0805-cadf-4e94-9527-43fad059ff88",
+      "name": "Extract Resume Text2"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Resume Summary: {{ $json.text }}\nJob Description: {{ $('Webhook1').item.json.body.message }}\n\nPlease analyze this resume summary against the job description.",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "=You are a resume optimization expert. Analyze the provided resume summary against the job description and provide the following:\n\n1. \"Skills Match\": Calculate the percentage (0-100) of how well the candidate's skills align with the job requirements.\n\n2. \"ATS Score\": Calculate the ATS compatibility percentage score (0-100) based on keyword matching, industry terminology, and relevant experience.\n\n3. \"Original Summary\": Return the exact original resume summary.\n\n4. \"Rewritten Summary\": Only if the ATS score is below 90%, provide a comprehensive rewritten resume summary that fully integrates relevant keywords, technical skills, responsibilities, and professional terminology from the job description. The rewritten summary should maintain the same length and professional tone as the original, but must be significantly improved to maximize ATS and recruiter appeal by thoroughly reflecting the job description requirements and make sure not include any special symbols, if there remove.\n\n5. \"Rewritten_ats_score\": Give me the rewritten summary ATS score and it should be 80 percentage or above.\n\n6. Please don't mention company name in rewritten summary.\n\n7. \"company_name\": give the name of company from job description.\n\n8.\"job_role\": \"string\",\n9.\"platform\": \"string\"\n\nBe detailed and thorough in your rewrite to ensure strong alignment with the job description without altering the candidate's core experience and intent."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 2.2,
+      "position": [
+        -1296,
+        176
+      ],
+      "id": "19f13f5d-326d-4ef4-b23a-afa2d87c8e9b",
+      "name": "Resume Analysis Agent2"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "id": "condition_needs_update",
+              "leftValue": "={{ $json.needs_update }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equal"
+              }
+            },
+            {
+              "id": "755b68ee-ba82-4791-b817-d6ec1c70b3ed",
+              "leftValue": "={{ $json['ATS Score'] }}",
+              "rightValue": 90,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {
+          "ignoreCase": false
+        }
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -368,
+        176
+      ],
+      "id": "abf05d64-2148-43b1-9ab8-7e8a7de0cbe7",
+      "name": "Check If Update Needed2"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "https://docs.google.com/document/d/1MAwSyMR48sTN6dihzk9WPs97pVKmshV6HIz69hDGSes/edit?usp=drive_link",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "replaceAll",
+              "text": "<<SUMMARY>>",
+              "replaceText": "={{ $json['Rewritten Summary'] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        -144,
+        80
+      ],
+      "id": "652612df-6bcb-4503-a368-9532fa9a84b9",
+      "name": "Update Document with New Summary3",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "FXSxECM7yo3G7AiS",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "get",
+        "documentURL": "https://docs.google.com/document/d/1MAwSyMR48sTN6dihzk9WPs97pVKmshV6HIz69hDGSes/edit?usp=drive_link"
+      },
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        80,
+        176
+      ],
+      "id": "aca62cf6-28ea-46d7-b6da-784bdcc63b8b",
+      "name": "Get Updated Document2",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "FXSxECM7yo3G7AiS",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "url": "https://docs.google.com/document/d/1MAwSyMR48sTN6dihzk9WPs97pVKmshV6HIz69hDGSes/export?format=pdf",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDocsOAuth2Api",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        304,
+        176
+      ],
+      "id": "59ff715e-91d0-4eb1-91d8-ac17d8b4c887",
+      "name": "Export as PDF2",
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "FXSxECM7yo3G7AiS",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "inputDataFieldName": "=data",
+        "name": "={{ 'Sampath_Resume_'+ $('Process Analysis Results for ATS Score2').item.json.company_name+'.pdf' }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1Ce5pOvwCaQQIS-UhPDmvglhhzEmBOxwx",
+          "mode": "list",
+          "cachedResultName": "PDF's",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1Ce5pOvwCaQQIS-UhPDmvglhhzEmBOxwx"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        528,
+        176
+      ],
+      "id": "b7e06c28-0bd3-4b79-a7f8-a238aaa51c4a",
+      "name": "Save Optimized Resume2",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "1CifyXt6cwvNvRMm",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const analysisData = $('Process Analysis Results for ATS Score2').first().json;\nconst fileData = $input.first().json;\n\nconst results = {\n  analysis: {\n    skills_match: analysisData.skills_match,\n    ats_score: analysisData.ats_score_numeric + '%',\n    rewritten_ats_score: analysisData.Rewritten_ats_score || 'N/A',\n    needs_update: analysisData.needs_update,\n    update_reason: analysisData.update_reason\n  },\n  action_taken: analysisData.needs_update\n    ? 'Resume summary updated and optimized'\n    : 'No changes needed - resume already optimized',\n  file_info: {\n    name: fileData.name,\n    id: fileData.id,\n    webViewLink: fileData.webViewLink\n  },\n  timestamp: new Date().toISOString()\n};\n\nreturn [\n  {\n    json: {\n      success: true,\n      message: `Resume analysis complete. Original ATS Score: ${analysisData.ats_score_numeric}%. ${\n        analysisData.needs_update\n          ? 'Resume updated and saved with improved ATS score: ' + (analysisData.Rewritten_ats_score || 'N/A') + '%.'\n          : 'No updates needed.'\n      }`,\n      details: results\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        752,
+        176
+      ],
+      "id": "d988c7de-cefa-4175-9ebf-d0cf659aa4ea",
+      "name": "Compile Final Results2"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatGoogleGemini",
+      "typeVersion": 1,
+      "position": [
+        -1232,
+        400
+      ],
+      "id": "41230aba-8632-4a80-ab4f-a2aec6386a79",
+      "name": "Google Gemini Chat Model2",
+      "credentials": {
+        "googlePalmApi": {
+          "id": "ZWOmLaFk0ASvCzh9",
+          "name": "Google Gemini(PaLM) Api account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1nW9ybt3UZTj9g-rgQGyqZ-5WLuK7iPmB",
+          "mode": "list",
+          "cachedResultName": "D Sampath Resume.pdf",
+          "cachedResultUrl": "https://drive.google.com/file/d/1nW9ybt3UZTj9g-rgQGyqZ-5WLuK7iPmB/view?usp=drivesdk"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -1744,
+        176
+      ],
+      "id": "4c977ddd-8e15-46c8-b5da-10bbc444ce4b",
+      "name": "Download Original Resume2",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "1CifyXt6cwvNvRMm",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const analysis = $input.first().json.output;\n\nif (!analysis) {\n  throw new Error('No analysis output received from Resume Analysis Agent');\n}\n\nconst atsScore = Number(analysis.ats_score) || 0;\nconst originalSummary = analysis.original_summary;\nconst rewrittenSummary = analysis.rewritten_summary;\nconst rewrittenAtsScore = analysis.Rewritten_ats_score;\n\nconst needsUpdate = atsScore < 90 && rewrittenSummary && rewrittenSummary !== originalSummary;\nconst summaryToUse = needsUpdate ? rewrittenSummary : originalSummary;\n\nreturn [\n  {\n    json: {\n      ...analysis,\n      ats_score_numeric: atsScore,\n      needs_update: needsUpdate,\n      final_summary: summaryToUse,\n      update_reason: needsUpdate\n        ? `ATS score ${atsScore}% is below 90% threshold. Updated to ${rewrittenAtsScore || 'improved'}.`\n        : `ATS score ${atsScore}% meets threshold.`,\n      Rewritten_ats_score: rewrittenAtsScore || atsScore + '%'\n    }\n  }\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -592,
+        176
+      ],
+      "id": "7fa21d9c-a729-441e-9262-9687f7bbdb27",
+      "name": "Process Analysis Results for ATS Score2"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1FaSNpYiWXWZUHXAbD82adAPiTScOIQEDQ5jfrKk1ViA",
+          "mode": "list",
+          "cachedResultName": "Application Tracking",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FaSNpYiWXWZUHXAbD82adAPiTScOIQEDQ5jfrKk1ViA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1FaSNpYiWXWZUHXAbD82adAPiTScOIQEDQ5jfrKk1ViA/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $now.setZone('IST').format('yyyy-MM-dd hh:m a') }}",
+            "Company": "={{ $('Process Analysis Results for ATS Score2').item.json.company_name }}",
+            "Job Role": "={{ $('Process Analysis Results for ATS Score2').item.json.job_role }}",
+            "Platform": "={{ $('Process Analysis Results for ATS Score2').item.json.platform }}",
+            "ATS Score": "={{ $('Process Analysis Results for ATS Score2').item.json.Rewritten_ats_score }}",
+            "Drive link": "={{ $('Save Optimized Resume2').item.json.webViewLink }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Company",
+              "displayName": "Company",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Job Role",
+              "displayName": "Job Role",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Platform",
+              "displayName": "Platform",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Drive link",
+              "displayName": "Drive link",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ATS Score",
+              "displayName": "ATS Score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        976,
+        176
+      ],
+      "id": "9073a77d-a88e-4e16-a6f4-f697c9236664",
+      "name": "Append row in sheet2",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "gr54MzjpdAEdHSpJ",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "text": "={{ $json.output }}",
+        "attributes": {
+          "attributes": [
+            {
+              "name": "ATS Score",
+              "type": "number",
+              "description": "ats  score",
+              "required": true
+            },
+            {
+              "name": "Original Summary",
+              "description": "this is original resume",
+              "required": true
+            },
+            {
+              "name": "Rewritten Summary",
+              "description": "rewritten",
+              "required": true
+            },
+            {
+              "name": "Rewritten_ats_score",
+              "description": "ats for rewritten",
+              "required": true
+            },
+            {
+              "name": "company_name",
+              "description": "company name",
+              "required": true
+            },
+            {
+              "name": "job_role",
+              "description": "role",
+              "required": true
+            },
+            {
+              "name": "platform",
+              "description": "platform",
+              "required": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.informationExtractor",
+      "typeVersion": 1.2,
+      "position": [
+        -944,
+        176
+      ],
+      "id": "447a0adc-41af-4910-95e3-a6ffe1dc561d",
+      "name": "Information Extractor"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={\n    \"message\": \"ATS analysis completed successfully. And Check your Google Drive and Excel Sheet.\",\n    \"ats_score\": \"{{ $('Process Analysis Results for ATS Score2').item.json.Rewritten_ats_score }}\",\n    \"viewResume\": \"{{ $('Save Optimized Resume2').item.json.webViewLink }}\",\n    \"downloadResume\":\"{{ $('Save Optimized Resume2').item.json.webContentLink }}\"\n}\n",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.4,
+      "position": [
+        1424,
+        176
+      ],
+      "id": "620950ee-4bd9-41f8-bd63-ef1ee14b18ee",
+      "name": "Respond to Webhook"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Webhook1": {
+      "main": [
+        [
+          {
+            "node": "Process Webhook Data1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Document with Original Summary1": {
+      "main": [
+        [
+          {
+            "node": "Get Updated Document2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Webhook Data1": {
+      "main": [
+        [
+          {
+            "node": "Download Original Resume2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Resume Text2": {
+      "main": [
+        [
+          {
+            "node": "Resume Analysis Agent2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Resume Analysis Agent2": {
+      "main": [
+        [
+          {
+            "node": "Information Extractor",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check If Update Needed2": {
+      "main": [
+        [
+          {
+            "node": "Update Document with New Summary3",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Update Document with Original Summary1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Document with New Summary3": {
+      "main": [
+        [
+          {
+            "node": "Get Updated Document2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Updated Document2": {
+      "main": [
+        [
+          {
+            "node": "Export as PDF2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Export as PDF2": {
+      "main": [
+        [
+          {
+            "node": "Save Optimized Resume2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Optimized Resume2": {
+      "main": [
+        [
+          {
+            "node": "Compile Final Results2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compile Final Results2": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Gemini Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Resume Analysis Agent2",
+            "type": "ai_languageModel",
+            "index": 0
+          },
+          {
+            "node": "Information Extractor",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Original Resume2": {
+      "main": [
+        [
+          {
+            "node": "Extract Resume Text2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Analysis Results for ATS Score2": {
+      "main": [
+        [
+          {
+            "node": "Check If Update Needed2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append row in sheet2": {
+      "main": [
+        [
+          {
+            "node": "Cleanup Document1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Information Extractor": {
+      "main": [
+        [
+          {
+            "node": "Process Analysis Results for ATS Score2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cleanup Document1": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "versionId": "02c89a0f-5f64-4c9c-a576-d65e5d93c18c",
+  "meta": {
+    "instanceId": "9c0380996a99cba0b2e65396e91cb93fb74e50e562f66a554256d9fed6c92d53"
+  },
+  "id": "tUDkAFgNZ0vzw9n8",
+  "tags": []
+}
